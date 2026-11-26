@@ -38,14 +38,14 @@ namespace NetNotepad.ServiceBase
             }
         }
 
-        public async void Publish(string eventName, object message)
+        public async void Publish(string eventName, string requestId, object message)
         {
             IPublisher publisher = await _connection.PublisherBuilder()
                 .Exchange(_sourceName)
                 .Key(eventName)
                 .BuildAsync();
 
-            await publisher.PublishAsync(new AmqpMessage(SerializeModule.Serialize(message)));
+            await publisher.PublishAsync(new AmqpMessage(SerializeModule.Serialize(new EventMessage(requestId, SerializeModule.Serialize(message)))));
         }
 
         public async void Subscribe(MessageHandler handler)
@@ -56,4 +56,6 @@ namespace NetNotepad.ServiceBase
                 .BuildAndStartAsync();
         }
     }
+
+    public record EventMessage(string RequestId, byte[] message);
 }

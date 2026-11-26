@@ -121,9 +121,19 @@ namespace NetNotepad.Client.ViewModels
                 }
                 APIWorker.BaseUrl = userUri;
                 AuthResult auth = await authCall();
-                if (auth.HttpCode != HttpStatusCode.OK) { auth.Show(NotificationType.Error); return; }
+                if (auth.HttpCode != HttpStatusCode.OK)
+                {
+                    auth.Show(NotificationType.Error);
+                    _isWaiting.Value = false;
+                    return;
+                }
                 UserGetResponse ugr = await APIWorker.GetUser(new(auth.JWT));
-                if (ugr.HttpCode != HttpStatusCode.OK) { auth.Show(NotificationType.Error); return; }
+                if (ugr.HttpCode != HttpStatusCode.OK)
+                {
+                    auth.Show(NotificationType.Error);
+                    _isWaiting.Value = false;
+                    return;
+                }
 
                 DataManager.UserID userid = new(ugr.UserGuid, Host.Value);
                 if (DataManager.UserList.ContainsKey(userid)) { DataManager.RemoveUser(userid); }
@@ -133,7 +143,7 @@ namespace NetNotepad.Client.ViewModels
                 MainWindow.NM.Show(new Notification(LocalizationManager.Localize<string>(successKey), null, NotificationType.Success));
                 DataManager.SelectUser(profile.UserID);
                 await MainWindow.NP.PopToRootAsync();
-                await MainWindow.NP.ReplaceAsync(new UserPage());
+                await MainWindow.NP.ReplaceAsync(new MainPage());
             }
             catch (Exception ex) { MainWindow.NM.Show(new Notification("Exception", ex.ToString(), NotificationType.Error)); }
             _isWaiting.Value = false;

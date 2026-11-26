@@ -3,11 +3,11 @@ using NetNotepad.Client.ViewModels;
 
 namespace NetNotepad.Client.Views;
 
-public partial class UserPage : ContentPage
+public partial class MainPage : ContentPage
 {
-    public UserPage()
+    public MainPage()
     {
-        DataContext = new UserPageModel();
+        DataContext = new MainPageModel();
         InitializeComponent();
     }
 }

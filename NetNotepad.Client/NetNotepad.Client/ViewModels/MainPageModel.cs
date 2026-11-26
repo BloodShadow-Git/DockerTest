@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Specialized;
 using System.Windows.Input;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using NetNotepad.Client.Source;
 using NetNotepad.Client.Source.Localization;
@@ -10,20 +12,27 @@ using R3;
 
 namespace NetNotepad.Client.ViewModels
 {
-    public partial class UserPageModel : ViewModelBase
+    public partial class MainPageModel : ViewModelBase
     {
         public IReadOnlyBindableReactiveProperty<string> UserName { get; } = DataManager.SelectedUser.Select(x => DataManager.UserList[x].UserLogin).ToReadOnlyBindableReactiveProperty("NULL");
         public IReadOnlyBindableReactiveProperty<string> LogoutKey => _logoutKey;
+        public IReadOnlyBindableReactiveProperty<ContentPage> ActiveControl => _activeControl;
         public ICommand LogoutCommand => _logoutCommand;
+        public INotifyCollectionChangedSynchronizedViewList<UserAction> Actions { get; }
 
-        public ObservableList<UserAction> Actions { get; } = [
-            new(PageLocalizations.SETTINGS_KEY, "Gear", () => MainWindow.NP.PushAsync(new SettingsPage()).Wait())
-        ];
         private ReactiveCommand<Unit> _logoutCommand = new();
         private BindableReactiveProperty<string> _logoutKey = new();
+        private BindableReactiveProperty<ContentPage> _activeControl = new();
+        private ObservableList<UserAction> _actions = [];
 
-        public UserPageModel()
+        public MainPageModel()
         {
+            _actions.AddRange([
+                new(PageLocalizations.SETTINGS_KEY, "Gear", () => _activeControl.Value = new SettingsPage()),
+                new(PageLocalizations.SETTINGS_KEY, "Gear", () => _activeControl.Value = new NewLoginPage())
+            ]);
+            Actions = _actions.ToNotifyCollectionChanged();
+
             _logoutCommand.SubscribeAwait(async (_, _) =>
             {
                 await MainWindow.NP.PopToRootAsync();
@@ -34,6 +43,7 @@ namespace NetNotepad.Client.ViewModels
             {
                 _logoutKey.Value = LocalizationManager.Localize<string>(PageLocalizations.LOGOUT_KEY);
             });
+            _activeControl.Value = new SettingsPage();
         }
     }
 

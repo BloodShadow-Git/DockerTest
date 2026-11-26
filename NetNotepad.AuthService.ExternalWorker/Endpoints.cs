@@ -20,16 +20,17 @@ namespace NetNotepad.AuthService.ExternalWorker
             Program.HTTPHookRouter.Add(EndpointsContract.User, User, HttpMethod.Get);
         }
 
-        private static Response Login(byte[] payload)
+        #region Login
+        private static Response Login(string? requestId, byte[] payload)
         {
             return SerializeModule.TryDeserialize(payload, typeof(LoginRequest), typeof(LoginRTRequest)) switch
             {
-                LoginRequest lr => LoginLR(lr),
-                LoginRTRequest lrtr => LoginLRTR(lrtr),
+                LoginRequest lr => LoginLR(requestId, lr),
+                LoginRTRequest lrtr => LoginLRTR(requestId, lrtr),
                 _ => ServiceExceptions.BAD_JSON_BODY,
             };
         }
-        private static Response LoginLR(LoginRequest lr)
+        private static Response LoginLR(string? requestId, LoginRequest lr)
         {
             using AppDBContext db = new();
             User? user = db.Users.AsNoTracking().FirstOrDefault(d => d.UserLogin == lr.Login);
@@ -38,12 +39,12 @@ namespace NetNotepad.AuthService.ExternalWorker
             RefreshTokenData rtd = GenerateTokens(user, lr.Persistent, lr.DeviceName);
             db.RefreshTokens.Add(rtd);
             db.SaveChanges();
-            Program.EventHandler.Publish(Events.USER_LOGIN, new UserLogin(user.UserGuid));
+            Program.EventHandler.Publish(Events.USER_LOGIN, requestId, new UserLogin(user.UserGuid));
             return new LoginResponse(HttpStatusCode.OK, "CREATED",
                 Program.JWTBuilder.Clone().SetLifeSpan(Program.JWTTTL).SetUserGuid(user.UserGuid).Build(out _),
                 rtd.RefreshToken, rtd.DeviceGuid, rtd.CreationDate);
         }
-        private static Response LoginLRTR(LoginRTRequest lrtr)
+        private static Response LoginLRTR(string? requestId, LoginRTRequest lrtr)
         {
             using AppDBContext db = new();
             User? user = db.Users.AsNoTracking().FirstOrDefault(d => d.UserLogin == lrtr.UserLogin);
@@ -62,13 +63,13 @@ namespace NetNotepad.AuthService.ExternalWorker
             rtd = GenerateTokens(user, rtd.Persistent, lrtr.DeviceName, rtd.DeviceGuid);
             db.RefreshTokens.Update(rtd);
             db.SaveChanges();
-            Program.EventHandler.Publish(Events.USER_LOGIN, new UserLogin(user.UserGuid));
+            Program.EventHandler.Publish(Events.USER_LOGIN, requestId, new UserLogin(user.UserGuid));
             return new LoginResponse(HttpStatusCode.OK, "CREATED",
                 Program.JWTBuilder.Clone().SetLifeSpan(Program.JWTTTL).SetUserGuid(user.UserGuid).Build(out _),
                 rtd.RefreshToken, rtd.DeviceGuid, rtd.CreationDate);
         }
-
-        private static Response Register(byte[] payload)
+        #endregion
+        private static Response Register(string? requestId, byte[] payload)
         {
             RegisterRequest rr = SerializeModule.Deserialize<RegisterRequest>(payload);
             if (rr == null) { return ServiceExceptions.BAD_JSON_BODY; }
@@ -81,21 +82,13 @@ namespace NetNotepad.AuthService.ExternalWorker
                 db.Users.Add(user);
                 db.RefreshTokens.Add(rtd);
                 db.SaveChanges();
-                Program.EventHandler.Publish(Events.USER_CREATED, new UserCreated(user.UserGuid, user.UserLogin));
+                Program.EventHandler.Publish(Events.USER_CREATED, requestId, new UserCreated(user.UserGuid, user.UserLogin));
                 return new RegisterResponse(HttpStatusCode.OK, "CREATED",
                     Program.JWTBuilder.Clone().SetLifeSpan(Program.JWTTTL).SetUserGuid(user.UserGuid).Build(out _),
                     rtd.RefreshToken, rtd.DeviceGuid, rtd.CreationDate);
             }
         }
-
-        private static RefreshTokenData GenerateTokens(User user, bool persistent, string deviceName, Guid? tokenGuid = null)
-        {
-            string refreshToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-            TimeSpan ttl = persistent ? user.RefreshTokenTTL : Program.RFTTL;
-            return new(user.UserGuid, tokenGuid ?? Guid.NewGuid(), refreshToken, DateTime.UtcNow, ttl, deviceName, persistent);
-        }
-
-        private static Response RemoveUser(byte[] payload)
+        private static Response RemoveUser(string? requestId, byte[] payload)
         {
             RemoveRequest rr = SerializeModule.Deserialize<RemoveRequest>(payload);
             if (rr == null) { return ServiceExceptions.BAD_JSON_BODY; }
@@ -106,30 +99,30 @@ namespace NetNotepad.AuthService.ExternalWorker
             if (user == null) { return ServiceExceptions.USER_NOT_EXISTS; }
             db.Users.Remove(user);
             db.SaveChanges();
-            Program.EventHandler.Publish(Events.USER_REMOVED, new UserRemove(userGuid));
+            Program.EventHandler.Publish(Events.USER_REMOVED, requestId, new UserRemove(userGuid));
             return new Response(HttpStatusCode.OK, "USER_REMOVED");
         }
-
-        private static Response Logout(byte[] payload)
+        #region Logout
+        private static Response Logout(string? requestId, byte[] payload)
         {
             return SerializeModule.TryDeserialize(payload, typeof(LogoutRequest), typeof(LogoutRTRequest)) switch
             {
-                LogoutRequest lr => LogoutLR(lr),
-                LogoutRTRequest lrtr => LogoutLRTR(lrtr),
+                LogoutRequest lr => LogoutLR(requestId, lr),
+                LogoutRTRequest lrtr => LogoutLRTR(requestId, lrtr),
                 _ => ServiceExceptions.BAD_JSON_BODY,
             };
         }
-        private static Response LogoutLR(LogoutRequest lr)
+        private static Response LogoutLR(string? requestId, LogoutRequest lr)
         {
             if (!Program.JWTValidator.Validate(lr.JWT, out ClaimsPrincipal principal)) { return ServiceExceptions.INVALID_JWT; }
             Guid userGuid = Guid.Parse(principal.FindFirst(JWTNames.SUB)!.Value);
             using AppDBContext db = new();
             db.RefreshTokens.Where(u => u.UserGuid == userGuid).ExecuteDelete();
             db.SaveChanges();
-            Program.EventHandler.Publish(Events.USER_LOGOUT, new UserLogout(userGuid));
+            Program.EventHandler.Publish(Events.USER_LOGOUT, requestId, new UserLogout(userGuid));
             return new Response(HttpStatusCode.OK, "USER_LOGOUT");
         }
-        private static Response LogoutLRTR(LogoutRTRequest lrtr)
+        private static Response LogoutLRTR(string? requestId, LogoutRTRequest lrtr)
         {
             if (!Program.JWTValidator.Validate(lrtr.JWT, out ClaimsPrincipal principal)) { return ServiceExceptions.INVALID_JWT; }
             Guid userGuid = Guid.Parse(principal.FindFirst(JWTNames.SUB)!.Value);
@@ -142,18 +135,19 @@ namespace NetNotepad.AuthService.ExternalWorker
             db.SaveChanges();
             return new Response(HttpStatusCode.OK, "USER_LOGOUT");
         }
-
-        private static Response Update(byte[] payload)
+        #endregion
+        #region Update
+        private static Response Update(string? requestId, byte[] payload)
         {
             return SerializeModule.TryDeserialize(payload, typeof(UpdatePassRequest), typeof(UpdateRTRequest)) switch
             {
-                UpdatePassRequest upr => UpdatePass(upr),
-                UpdateRTRequest urtr => UpdateRT(urtr),
+                UpdatePassRequest upr => UpdatePass(requestId, upr),
+                UpdateRTRequest urtr => UpdateRT(requestId, urtr),
                 _ => ServiceExceptions.BAD_JSON_BODY,
             };
         }
 
-        private static Response UpdatePass(UpdatePassRequest upr)
+        private static Response UpdatePass(string? requestId, UpdatePassRequest upr)
         {
             if (!Program.JWTValidator.Validate(upr.JWT, out ClaimsPrincipal principal)) { return ServiceExceptions.INVALID_JWT; }
             Guid userGuid = Guid.Parse(principal.FindFirst(JWTNames.SUB)!.Value);
@@ -167,7 +161,7 @@ namespace NetNotepad.AuthService.ExternalWorker
             return new Response(HttpStatusCode.OK, "PASSWORD_UPDATED");
         }
 
-        private static Response UpdateRT(UpdateRTRequest urtr)
+        private static Response UpdateRT(string? requestId, UpdateRTRequest urtr)
         {
             if (!Program.JWTValidator.Validate(urtr.JWT, out ClaimsPrincipal principal)) { return ServiceExceptions.INVALID_JWT; }
             Guid userGuid = Guid.Parse(principal.FindFirst(JWTNames.SUB)!.Value);
@@ -179,17 +173,18 @@ namespace NetNotepad.AuthService.ExternalWorker
             db.SaveChanges();
             return new Response(HttpStatusCode.OK, "TTL_UPDATED");
         }
-
-        private static Response User(byte[] payload)
+        #endregion
+        #region User
+        private static Response User(string? requestId, byte[] payload)
         {
             return SerializeModule.TryDeserialize(payload, typeof(UserGetRequest), typeof(UserExistsRequest)) switch
             {
-                UserGetRequest ugr => UserGR(ugr),
-                UserExistsRequest uer => UserER(uer),
+                UserGetRequest ugr => UserGR(requestId, ugr),
+                UserExistsRequest uer => UserER(requestId, uer),
                 _ => ServiceExceptions.BAD_JSON_BODY,
             };
         }
-        private static Response UserGR(UserGetRequest ugr)
+        private static Response UserGR(string? requestId, UserGetRequest ugr)
         {
             if (ugr == null) { return ServiceExceptions.BAD_JSON_BODY; }
             if (!Program.JWTValidator.Validate(ugr.JWT, out ClaimsPrincipal principal)) { return ServiceExceptions.INVALID_JWT; }
@@ -198,12 +193,22 @@ namespace NetNotepad.AuthService.ExternalWorker
             User user = db.Users.AsNoTracking().First(d => d.UserGuid == userGuid);
             return new UserGetResponse(HttpStatusCode.OK, "USER_GETTED", user.UserGuid, user.UserLogin, user.RefreshTokenTTL);
         }
-        private static Response UserER(UserExistsRequest uer)
+        private static Response UserER(string? requestId, UserExistsRequest uer)
         {
             using AppDBContext db = new();
             User? user = db.Users.AsNoTracking().FirstOrDefault(d => d.UserLogin == uer.UserLogin);
             if (user == null) { return ServiceExceptions.USER_NOT_EXISTS; }
             else { return new Response(HttpStatusCode.OK, "EXISTS"); }
         }
+        #endregion
+
+        #region Utility
+        private static RefreshTokenData GenerateTokens(User user, bool persistent, string deviceName, Guid? tokenGuid = null)
+        {
+            string refreshToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+            TimeSpan ttl = persistent ? user.RefreshTokenTTL : Program.RFTTL;
+            return new(user.UserGuid, tokenGuid ?? Guid.NewGuid(), refreshToken, DateTime.UtcNow, ttl, deviceName, persistent);
+        }
+        #endregion
     }
 }

@@ -221,7 +221,7 @@ namespace NetNotepad.AuthService.ExternalWorker
                     sr = new("", HttpMethod.Trace, "", null);
                 }
                 if (!string.IsNullOrEmpty(sr.RequestID)) { Log.Information("Request {0} with {1} ({2})", sr.Path, sr.Method, sr.RequestID); }
-                if (HTTPHookRouter.Route(sr.Path, sr.Method, Encoding.UTF8.GetBytes(sr.Payload), out Response? response)) { }
+                if (HTTPHookRouter.Route(sr.Path, sr.Method, sr.RequestID, Encoding.UTF8.GetBytes(sr.Payload), out Response? response)) { }
                 else { response = new ServiceResponse(HttpStatusCode.NotFound, "NOT_FOUND"); }
                 return Task.FromResult(ctx.Message(SerializeModule.Serialize(response!)));
             }

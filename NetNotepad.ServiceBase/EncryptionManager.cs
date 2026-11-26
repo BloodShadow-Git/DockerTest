@@ -8,12 +8,12 @@ namespace NetNotepad.ServiceBase
     {
         public const string Algorithm = SecurityAlgorithms.MlDsa65;
 
-        public static AsymmetricSecurityKey CreateKey(byte[] pem)
+        public static (AsymmetricSecurityKey, IDisposable?) CreateKey(byte[] pem)
         {
 #pragma warning disable
-            using MLDsa mLDsa = MLDsa.ImportFromPem(Encoding.ASCII.GetString(pem));
+            MLDsa mLDsa = MLDsa.ImportFromPem(Encoding.ASCII.GetString(pem));
 #pragma warning restore
-            return new MlDsaSecurityKey(mLDsa);
+            return (new MlDsaSecurityKey(mLDsa), mLDsa);
         }
     }
 }

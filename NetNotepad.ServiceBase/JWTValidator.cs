@@ -28,7 +28,7 @@ namespace NetNotepad.ServiceBase
 
             try
             {
-                AsymmetricSecurityKey key = EncryptionManager.CreateKey(_publicPem);
+                (AsymmetricSecurityKey key, IDisposable? disposable) = EncryptionManager.CreateKey(_publicPem);
                 TokenValidationParameters parameters = new()
                 {
                     ValidateIssuerSigningKey = true,
@@ -50,6 +50,7 @@ namespace NetNotepad.ServiceBase
                 JwtSecurityTokenHandler handler = new();
                 principal = handler.ValidateToken(token, parameters, out SecurityToken secToken);
                 ValidateClaims(principal);
+                disposable?.Dispose();
                 return true;
             }
             catch { return false; }

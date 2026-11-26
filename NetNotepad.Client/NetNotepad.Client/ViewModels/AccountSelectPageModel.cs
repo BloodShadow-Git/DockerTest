@@ -80,56 +80,64 @@ namespace NetNotepad.Client.ViewModels
 
         private async Task Enter(UserProfileView upv)
         {
-            if (upv.UserID.Value.UserGuid == null)
+            try
             {
-                await MainWindow.NP.PushAsync(new NewLoginPage());
-                return;
-            }
-            Uri userUri = new(upv.UserID.Value.UserServer.Value); ;
-            APIWorker.BaseUrl = userUri;
-            if (!await APIWorker.ServerAvailable(userUri)) { MainWindow.NM.Show(new Notification(LocalizationManager.Localize<string>(PageLocalizations.SERVER_UNAVAILABLE), null, NotificationType.Error)); return; }
-            LoginResponse lr = await APIWorker.Login(new LoginRTRequest(upv.UserLogin.Value, upv.RefreshTokenKey.Value, APIWorker.CLIENT));
-            if (lr.HttpCode != HttpStatusCode.OK)
-            {
-                Response resp = await APIWorker.UserExists(new UserExistsRequest(upv.UserLogin.Value));
-                if (resp.HttpCode != HttpStatusCode.OK)
+                if (upv.UserID.Value.UserGuid == null)
                 {
-                    MainWindow.NM.Show(new Notification(LocalizationManager.Localize<string>(ServiceExceptions.USER_NOT_EXISTS.Message), null, NotificationType.Error));
-                    await Remove(upv);
+                    await MainWindow.NP.PushAsync(new NewLoginPage());
                     return;
                 }
-                while (true)
+                Uri userUri = new(upv.UserID.Value.UserServer.Value); ;
+                APIWorker.BaseUrl = userUri;
+                if (!await APIWorker.ServerAvailable(userUri)) { MainWindow.NM.Show(new Notification(LocalizationManager.Localize<string>(PageLocalizations.SERVER_UNAVAILABLE), null, NotificationType.Error)); return; }
+                LoginResponse lr = await APIWorker.Login(new LoginRTRequest(upv.UserLogin.Value, upv.RefreshTokenKey.Value, APIWorker.CLIENT));
+                if (lr.HttpCode != HttpStatusCode.OK)
                 {
-                    Password.Value = "";
-                    Task passwordTask = AskPassword();
-                    try { await passwordTask; } catch { }
-                    _showPasswordPanel.Value = false;
-                    if (passwordTask.IsCanceled) { return; }
-                    lr = await APIWorker.Login(new LoginRequest(upv.UserLogin.Value, Password.Value, true, APIWorker.CLIENT));
-                    if (lr.HttpCode == HttpStatusCode.OK)
+                    Response resp = await APIWorker.UserExists(new UserExistsRequest(upv.UserLogin.Value));
+                    if (resp.HttpCode != HttpStatusCode.OK)
                     {
-                        MainWindow.NM.Show(new Notification(LocalizationManager.Localize<string>(PageLocalizations.SUCCESS_LOGIN_KEY), null, NotificationType.Success));
-                        break;
+                        MainWindow.NM.Show(new Notification(LocalizationManager.Localize<string>(ServiceExceptions.USER_NOT_EXISTS.Message), null, NotificationType.Error));
+                        await Remove(upv);
+                        return;
                     }
-                    MainWindow.NM.Show(new Notification(LocalizationManager.Localize<string>(PageLocalizations.INVALID_PASSWORD), null, NotificationType.Error));
+                    while (true)
+                    {
+                        Password.Value = "";
+                        Task passwordTask = AskPassword();
+                        try { await passwordTask; } catch { }
+                        _showPasswordPanel.Value = false;
+                        if (passwordTask.IsCanceled) { return; }
+                        lr = await APIWorker.Login(new LoginRequest(upv.UserLogin.Value, Password.Value, true, APIWorker.CLIENT));
+                        if (lr.HttpCode == HttpStatusCode.OK)
+                        {
+                            MainWindow.NM.Show(new Notification(LocalizationManager.Localize<string>(PageLocalizations.SUCCESS_LOGIN_KEY), null, NotificationType.Success));
+                            break;
+                        }
+                        MainWindow.NM.Show(new Notification(LocalizationManager.Localize<string>(PageLocalizations.INVALID_PASSWORD), null, NotificationType.Error));
+                    }
                 }
+                DataManager.UpdateUser(new(upv.UserID.Value, upv.UserLogin.Value, DateTime.Now, lr.RefreshToken, lr.DeviceGuid));
+                DataManager.SelectUser(upv.UserID.Value);
+                await MainWindow.NP.PopToRootAsync();
+                await MainWindow.NP.ReplaceAsync(new MainPage());
             }
-            DataManager.UpdateUser(new(upv.UserID.Value, upv.UserLogin.Value, DateTime.Now, lr.RefreshToken, lr.DeviceGuid));
-            DataManager.SelectUser(upv.UserID.Value);
-            await MainWindow.NP.PopToRootAsync();
-            await MainWindow.NP.ReplaceAsync(new UserPage());
+            catch (Exception ex) { MainWindow.NM.Show(new Notification("Exception", ex.ToString(), NotificationType.Error)); }
         }
         private async Task Remove(UserProfileView upv)
         {
-            if (upv.UserID.Value.UserGuid == null)
+            try
             {
-                await MainWindow.NP.PushAsync(new NewLoginPage());
-                return;
+                if (upv.UserID.Value.UserGuid == null)
+                {
+                    await MainWindow.NP.PushAsync(new NewLoginPage());
+                    return;
+                }
+                APIWorker.BaseUrl = new(upv.UserID.Value.UserServer.Value);
+                LoginResponse lr = await APIWorker.Login(new LoginRTRequest(upv.UserLogin.Value, upv.RefreshTokenKey.Value, APIWorker.CLIENT));
+                if (lr.HttpCode == HttpStatusCode.OK) { await APIWorker.Logout(new LogoutRTRequest(lr.JWT, upv.DeviceGuid)); }
+                DataManager.RemoveUser(upv.UserID.Value);
             }
-            APIWorker.BaseUrl = new(upv.UserID.Value.UserServer.Value);
-            LoginResponse lr = await APIWorker.Login(new LoginRTRequest(upv.UserLogin.Value, upv.RefreshTokenKey.Value, APIWorker.CLIENT));
-            if (lr.HttpCode == HttpStatusCode.OK) { await APIWorker.Logout(new LogoutRTRequest(lr.JWT, upv.DeviceGuid)); }
-            DataManager.RemoveUser(upv.UserID.Value);
+            catch (Exception ex) { MainWindow.NM.Show(new Notification("Exception", ex.ToString(), NotificationType.Error)); }
         }
 
         private Task AskPassword()

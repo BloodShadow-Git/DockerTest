@@ -52,12 +52,13 @@ namespace NetNotepad.ServiceBase
                 new(JwtRegisteredClaimNames.Aud, JWTNames.AUD),
                 new(JwtRegisteredClaimNames.Jti, jti.ToString())];
 
-            AsymmetricSecurityKey key = EncryptionManager.CreateKey(_privatePem);
+            (AsymmetricSecurityKey key, IDisposable? disposable) = EncryptionManager.CreateKey(_privatePem);
             SigningCredentials credentials = new(key, EncryptionManager.Algorithm);
 
             JwtSecurityToken token = new(claims: claims, notBefore: now, expires: now.Add((TimeSpan)_lifespan), signingCredentials: credentials);
-
-            return new JwtSecurityTokenHandler().WriteToken(token);
+            string tokenSTR = new JwtSecurityTokenHandler().WriteToken(token);
+            disposable?.Dispose();
+            return tokenSTR;
         }
 
         public JWTBuilder Clone()
